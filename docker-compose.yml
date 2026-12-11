@@ -1,0 +1,15 @@
+services:
+  115-strm-auto:
+    image: ghcr.nju.edu.cn/czw12599/115-strm-auto:latest
+    container_name: 115-strm-auto
+    restart: unless-stopped
+    environment:
+      ALIST_URL: "http://192.168.110.200:5244"
+      ALIST_MOUNT: "/115"
+      # ALIST_TOKEN: ""
+      INTERVAL_MIN: "60"
+      EXCLUDE_LEVELS: "1"
+      DELETE_ABSENT: "1"
+      TZ: "Asia/Shanghai"
+    volumes:
+      - ./strm:/data
