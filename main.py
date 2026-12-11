@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -260,6 +260,8 @@ footer a:hover{text-decoration:underline}
 <label>选择目录树文件</label>
 <select id="treeSel"></select>
 <button id="btn" onclick="sync()">立即生成 STRM</button>
+<button id="updBtn" onclick="checkUpdate()" style="background:#1e293b;
+border:1px solid #334155;box-shadow:none">检测版本</button>
 <div id="msg"></div>
 <div id="upd" style="margin-top:6px;font-size:13px;color:#fbbf24"></div>
 </div>
@@ -292,9 +294,16 @@ async function sync(){
   refresh();
 }
 refresh(); loadTrees();
-fetch('/api/update-check').then(r=>r.json()).then(j=>{
-  if(j.has_update) upd.textContent='有新版本 v'+j.latest+'，拉取镜像更新';
-}).catch(()=>{}); setInterval(refresh,5000);
+async function checkUpdate(){
+  updBtn.disabled=true; updBtn.textContent='检测中…'; upd.textContent='';
+  try{
+    const j=await (await fetch('/api/update-check')).json();
+    upd.textContent=!j.latest?'检测失败，网络不通':
+      j.has_update?'有新版本 v'+j.latest+'，拉取镜像更新':
+      '已是最新版本 v'+j.current;
+  }catch(e){ upd.textContent='检测失败：'+e; }
+  updBtn.disabled=false; updBtn.textContent='检测版本';
+} setInterval(refresh,5000);
 </script></body></html>"""
 
 
