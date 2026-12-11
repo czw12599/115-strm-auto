@@ -25,6 +25,31 @@ docker compose up -d
 镜像：`ghcr.io/czw12599/115-strm-auto:latest`
 （国内拉取可用南大镜像加速 `ghcr.nju.edu.cn/czw12599/115-strm-auto:latest`）
 
+## docker-compose.yml
+
+```yaml
+services:
+  115-strm-auto:
+    image: ghcr.nju.edu.cn/czw12599/115-strm-auto:latest
+    container_name: 115-strm-auto
+    restart: unless-stopped
+    ports:
+      - "3200:3200"
+    environment:
+      ALIST_URL: "http://192.168.110.200:5244"
+      ALIST_MOUNT: "/115"
+      # ALIST_TOKEN: ""
+      INTERVAL_MIN: "60"
+      EXCLUDE_LEVELS: "1"
+      DELETE_ABSENT: "1"
+      TZ: "Asia/Shanghai"
+    volumes:
+      - ./strm:/data
+```
+
+把上面内容保存为 `docker-compose.yml`，按实际修改 `ALIST_URL`、`ALIST_MOUNT`
+和卷路径后执行 `docker compose up -d`。面板地址 `http://<飞牛IP>:3200`。
+
 ## 环境变量
 
 | 变量 | 默认 | 说明 |
