@@ -37,14 +37,13 @@ services:
       - "3200:3200"
     environment:
       ALIST_URL: "http://192.168.110.200:5244"
-      ALIST_MOUNT: "/115"
-      # ALIST_TOKEN: ""
+      ALIST_MOUNT: "/115网盘"
       INTERVAL_MIN: "60"
       EXCLUDE_LEVELS: "1"
       DELETE_ABSENT: "1"
       TZ: "Asia/Shanghai"
     volumes:
-      - ./strm:/data
+      - /vol2/1000/本地strm/115网盘:/data
 ```
 
 把上面内容保存为 `docker-compose.yml`，按实际修改 `ALIST_URL`、`ALIST_MOUNT`
