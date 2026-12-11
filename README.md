@@ -48,6 +48,14 @@ services:
 把上面内容保存为 `docker-compose.yml`，按实际修改 `ALIST_URL`、`ALIST_MOUNT`
 和卷路径后执行 `docker compose up -d`。面板地址 `http://<飞牛IP>:3200`。
 
+## 一键拉取 / 更新镜像
+
+```bash
+docker pull ghcr.nju.edu.cn/czw12599/115-strm-auto:latest
+```
+
+拉完删除旧容器，在项目里重新启动即为新版；面板标题下显示版本号，可确认是否更新成功。
+
 ## 环境变量
 
 | 变量 | 默认 | 说明 |
