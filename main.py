@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -81,7 +81,8 @@ def list_dir(path: str) -> list[dict]:
     return (data.get("data") or {}).get("content") or []
 
 
-def find_latest_tree() -> str | None:
+def find_tree_candidates() -> list[str]:
+    """根目录+二级文件夹里全部目录树相对路径，最新在前。"""
     """在挂载根目录及其二级文件夹里找最新的一份 *_目录树.txt，返回相对路径。"""
     candidates: list[tuple[str, dict]] = []
 
@@ -101,15 +102,20 @@ def find_latest_tree() -> str | None:
             except Exception as exc:
                 log(f"列二级文件夹 {sub} 失败，跳过：{exc}")
     if not candidates:
-        return None
+        return []
 
     def sort_key(pair: tuple[str, dict]) -> tuple:
         _rel, it = pair
         digits = re.findall(r"\d{8,}", str(it.get("name", "")))
         return (digits[-1] if digits else "", str(it.get("modified", "")))
 
-    candidates.sort(key=sort_key)
-    return candidates[-1][0]
+    candidates.sort(key=sort_key, reverse=True)
+    return [rel for rel, _it in candidates]
+
+
+def find_latest_tree() -> str | None:
+    found = find_tree_candidates()
+    return found[0] if found else None
 
 
 def parse_tree(text: str) -> list[str]:
@@ -133,14 +139,14 @@ def parse_tree(text: str) -> list[str]:
     return paths
 
 
-def sync_once() -> None:
+def sync_once(tree_name: str | None = None) -> None:
     global _last_tree_key
-    tree_name = find_latest_tree()
+    tree_name = tree_name or find_latest_tree()
     if not tree_name:
         log(f"{ALIST_MOUNT} 根目录及二级文件夹里没找到 *_目录树.txt，先在 115 里生成一份")
         return
-    url = (f"{ALIST_URL}/d{ALIST_MOUNT}/"
-           + urllib.parse.quote(tree_name))  # tree_name 可含二级文件夹路径
+    url = (f"{ALIST_URL}/d" + urllib.parse.quote(ALIST_MOUNT) + "/"
+           + urllib.parse.quote(tree_name))  # 中文路径必须编码
     raw = http_get(url)
     key = f"{tree_name}:{len(raw)}"
     if key == _last_tree_key:
@@ -168,8 +174,8 @@ def sync_once() -> None:
             continue
         strm_path = os.path.join(STRM_DIR, rel + ".strm")
         os.makedirs(os.path.dirname(strm_path), exist_ok=True)
-        content = (f"{ALIST_URL}/d{ALIST_MOUNT}/"
-                   + urllib.parse.quote(rel))
+        content = (f"{ALIST_URL}/d" + urllib.parse.quote(ALIST_MOUNT)
+                   + "/" + urllib.parse.quote(rel))
         old = ""
         if os.path.exists(strm_path):
             with open(strm_path, encoding="utf-8") as f:
@@ -222,6 +228,8 @@ border-bottom:1px solid #334155;font-size:14px}
 <div class="row"><span>当前目录树</span><b id="tree">-</b></div>
 <div class="row"><span>上次同步</span><b id="last">-</b></div>
 <div class="row"><span>结果</span><b id="result">-</b></div>
+<p><select id="treeSel" style="width:100%;padding:10px;border-radius:10px;
+background:#0f172a;color:#e2e8f0;border:1px solid #334155"></select></p>
 <p><button id="btn" onclick="sync()">立即生成 STRM</button></p>
 <div id="msg"></div>
 <script>
@@ -232,15 +240,24 @@ async function refresh(){
   result.textContent=j.last_result;
   btn.disabled=j.running; btn.textContent=j.running?'生成中…':'立即生成 STRM';
 }
+async function loadTrees(){
+  try{
+    const j=await (await fetch('/api/trees')).json();
+    treeSel.innerHTML=j.trees.map(t=>'<option>'+t+'</option>').join('')
+      ||'<option value="">没找到目录树文件</option>';
+  }catch(e){ treeSel.innerHTML='<option value="">读取失败</option>'; }
+}
 async function sync(){
   btn.disabled=true; btn.textContent='生成中…'; msg.textContent='';
   try{
-    const j=await (await fetch('/api/sync',{method:'POST'})).json();
+    const j=await (await fetch('/api/sync',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({tree:treeSel.value})})).json();
     msg.textContent=j.message;
   }catch(e){ msg.textContent='请求失败：'+e; }
   refresh();
 }
-refresh(); setInterval(refresh,5000);
+refresh(); loadTrees(); setInterval(refresh,5000);
 </script></div></body></html>"""
 
 
@@ -261,6 +278,15 @@ class PanelHandler(BaseHTTPRequestHandler):
             self._send(200, json.dumps({
                 "version": VERSION, "alist": ALIST_URL, "mount": ALIST_MOUNT, **_state},
                 ensure_ascii=False))
+        elif self.path == "/api/trees":
+            try:
+                trees = find_tree_candidates()
+                self._send(200, json.dumps({"trees": trees},
+                                           ensure_ascii=False))
+            except Exception as exc:
+                self._send(200, json.dumps(
+                    {"trees": [], "message": f"读取失败：{exc}"},
+                    ensure_ascii=False))
         elif self.path in ("/", "/index.html"):
             self._send(200, PANEL_HTML, "text/html")
         else:
@@ -279,7 +305,15 @@ class PanelHandler(BaseHTTPRequestHandler):
         try:
             global _last_tree_key
             _last_tree_key = ""  # 手动点击强制重新同步
-            sync_once()
+            length = int(self.headers.get("Content-Length") or 0)
+            chosen = ""
+            if length:
+                try:
+                    chosen = json.loads(
+                        self.rfile.read(length).decode()).get("tree", "")
+                except Exception:
+                    chosen = ""
+            sync_once(chosen or None)
             self._send(200, json.dumps(
                 {"ok": True, "message": _state["last_result"]},
                 ensure_ascii=False))
