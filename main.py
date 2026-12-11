@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -211,7 +211,7 @@ PANEL_HTML = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>115 STRM 自动生成</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M26 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="/favicon.ico">
 <style>
 *{box-sizing:border-box}
 body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -320,6 +320,11 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(
                     {"trees": [], "message": f"读取失败：{exc}"},
                     ensure_ascii=False))
+        elif self.path == "/favicon.ico":
+            svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+                   "<rect width='64' height='64' rx='14' fill='#2563eb'/>"
+                   "<path d='M26 20l20 12-20 12z' fill='white'/></svg>")
+            self._send(200, svg, "image/svg+xml")
         elif self.path in ("/", "/index.html"):
             self._send(200, PANEL_HTML, "text/html")
         else:
