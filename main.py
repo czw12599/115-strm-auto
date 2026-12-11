@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -211,30 +211,60 @@ PANEL_HTML = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>115 STRM 自动生成</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M26 20l20 12-20 12z' fill='white'/%3E%3C/svg%3E">
 <style>
-body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;
-display:flex;justify-content:center;padding:40px 16px}
-.card{background:#1e293b;border-radius:16px;padding:28px;max-width:520px;width:100%}
-h1{font-size:20px;margin:0 0 6px}.sub{color:#94a3b8;font-size:13px;margin-bottom:20px}
-button{background:#2563eb;color:#fff;border:0;border-radius:10px;
-padding:12px 22px;font-size:16px;cursor:pointer;width:100%}
-button:disabled{background:#475569;cursor:wait}
-.row{display:flex;justify-content:space-between;padding:9px 0;
-border-bottom:1px solid #334155;font-size:14px}
-.row b{color:#93c5fd;font-weight:500;text-align:right;word-break:break-all}
-#msg{margin-top:16px;font-size:14px;color:#a5b4fc;min-height:20px}
-</style></head><body><div class="card">
-<h1>115 STRM 自动生成</h1>
-<div class="sub">自动找 115 最新目录树，按文件名生成 STRM · <span id="ver"></span></div>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;
+justify-content:center;padding:32px 16px;color:#e2e8f0;
+background:radial-gradient(900px 500px at 20% -10%,#1d4ed855,transparent),
+radial-gradient(800px 500px at 90% 110%,#0ea5e955,transparent),#0b1220}
+.card{background:linear-gradient(160deg,#1e293bcc,#0f172acc);backdrop-filter:blur(12px);
+border:1px solid #ffffff1f;border-radius:20px;padding:30px 28px;max-width:540px;width:100%;
+box-shadow:0 24px 60px #0009}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:4px}
+.logo{width:46px;height:46px;border-radius:13px;flex:none;display:grid;place-items:center;
+background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 8px 20px #2563eb66}
+h1{font-size:21px;margin:0;letter-spacing:.5px}
+.sub{color:#94a3b8;font-size:13px;margin:2px 0 0}
+.ver{background:#2563eb33;color:#93c5fd;border:1px solid #2563eb66;border-radius:999px;
+padding:1px 9px;font-size:12px;margin-left:6px;vertical-align:2px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:10px 2px;
+border-bottom:1px solid #ffffff14;font-size:14px}
+.row span{color:#94a3b8;flex:none}
+.row b{color:#dbeafe;font-weight:500;text-align:right;word-break:break-all}
+label{display:block;color:#94a3b8;font-size:13px;margin:18px 0 8px}
+select{width:100%;padding:12px;border-radius:12px;background:#0b1220;color:#e2e8f0;
+border:1px solid #334155;font-size:14px;outline:none}
+select:focus{border-color:#2563eb}
+button{background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;border:0;
+border-radius:12px;padding:14px 22px;font-size:16px;font-weight:600;cursor:pointer;
+width:100%;margin-top:14px;transition:.15s;box-shadow:0 10px 24px #2563eb55}
+button:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+button:disabled{background:#475569;cursor:wait;box-shadow:none}
+#msg{margin-top:14px;font-size:14px;color:#a5b4fc;min-height:20px;line-height:1.6}
+footer{margin-top:22px;text-align:center;color:#64748b;font-size:13px;line-height:1.9}
+footer a{color:#93c5fd;text-decoration:none}
+footer a:hover{text-decoration:underline}
+</style></head><body>
+<div class="card">
+<div class="head">
+<div class="logo"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="white"/></svg></div>
+<div><h1>115 STRM 自动生成<span class="ver" id="ver"></span></h1>
+<p class="sub">自动找 115 最新目录树，按文件名生成 STRM</p></div></div>
 <div class="row"><span>AList</span><b id="alist">-</b></div>
 <div class="row"><span>115 挂载路径</span><b id="mount">-</b></div>
 <div class="row"><span>当前目录树</span><b id="tree">-</b></div>
 <div class="row"><span>上次同步</span><b id="last">-</b></div>
 <div class="row"><span>结果</span><b id="result">-</b></div>
-<p><select id="treeSel" style="width:100%;padding:10px;border-radius:10px;
-background:#0f172a;color:#e2e8f0;border:1px solid #334155"></select></p>
-<p><button id="btn" onclick="sync()">立即生成 STRM</button></p>
+<label>选择目录树文件</label>
+<select id="treeSel"></select>
+<button id="btn" onclick="sync()">立即生成 STRM</button>
 <div id="msg"></div>
+</div>
+<footer>115-strm-auto<br>
+<a href="https://github.com/czw12599/115-strm-auto" target="_blank" rel="noopener">github.com/czw12599/115-strm-auto</a>
+</footer>
 <script>
 async function refresh(){
   const j=await (await fetch('/api/status')).json();
@@ -261,7 +291,7 @@ async function sync(){
   refresh();
 }
 refresh(); loadTrees(); setInterval(refresh,5000);
-</script></div></body></html>"""
+</script></body></html>"""
 
 
 class PanelHandler(BaseHTTPRequestHandler):
