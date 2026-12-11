@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -210,7 +210,7 @@ def sync_once(tree_name: str | None = None) -> None:
 PANEL_HTML = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>115 STRM 自动生成</title>
+<title>115-STRM 自动生成</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.ico">
 <style>
 *{box-sizing:border-box}
@@ -250,7 +250,7 @@ footer a:hover{text-decoration:underline}
 <div class="card">
 <div class="head">
 <div class="logo"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="white"/></svg></div>
-<div><h1>115 STRM 自动生成<span class="ver" id="ver"></span></h1>
+<div><h1>115-STRM 自动生成<span class="ver" id="ver"></span></h1>
 <p class="sub">自动找 115 最新目录树，按文件名生成 STRM</p></div></div>
 <div class="row"><span>AList</span><b id="alist">-</b></div>
 <div class="row"><span>115 挂载路径</span><b id="mount">-</b></div>
@@ -261,6 +261,7 @@ footer a:hover{text-decoration:underline}
 <select id="treeSel"></select>
 <button id="btn" onclick="sync()">立即生成 STRM</button>
 <div id="msg"></div>
+<div id="upd" style="margin-top:6px;font-size:13px;color:#fbbf24"></div>
 </div>
 <footer>115-strm-auto<br>
 <a href="https://github.com/czw12599/115-strm-auto" target="_blank" rel="noopener">github.com/czw12599/115-strm-auto</a>
@@ -290,7 +291,10 @@ async function sync(){
   }catch(e){ msg.textContent='请求失败：'+e; }
   refresh();
 }
-refresh(); loadTrees(); setInterval(refresh,5000);
+refresh(); loadTrees();
+fetch('/api/update-check').then(r=>r.json()).then(j=>{
+  if(j.has_update) upd.textContent='有新版本 v'+j.latest+'，拉取镜像更新';
+}).catch(()=>{}); setInterval(refresh,5000);
 </script></body></html>"""
 
 
@@ -320,6 +324,29 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(
                     {"trees": [], "message": f"读取失败：{exc}"},
                     ensure_ascii=False))
+        elif self.path == "/api/update-check":
+            latest = ""
+            for url in (
+                "https://raw.githubusercontent.com/czw12599/"
+                "115-strm-auto/main/main.py",
+                "https://ghfast.top/https://raw.githubusercontent.com/"
+                "czw12599/115-strm-auto/main/main.py",
+            ):
+                try:
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "115-strm-auto"})
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        head = resp.read(4096).decode("utf-8", "replace")
+                    m = re.search(r'VERSION = "([0-9.]+)"', head)
+                    if m:
+                        latest = m.group(1)
+                        break
+                except Exception:
+                    continue
+            self._send(200, json.dumps(
+                {"current": VERSION, "latest": latest,
+                 "has_update": bool(latest) and latest != VERSION},
+                ensure_ascii=False))
         elif self.path == "/favicon.ico":
             svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
                    "<rect width='64' height='64' rx='14' fill='#2563eb'/>"
