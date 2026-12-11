@@ -72,28 +72,43 @@ def http_get(url: str) -> bytes:
         return resp.read()
 
 
-def find_latest_tree() -> str | None:
-    """列 AList 挂载根目录，挑最新的一份 *_目录树.txt。"""
+def list_dir(path: str) -> list[dict]:
     data = http_json(f"{ALIST_URL}/api/fs/list",
-                     {"path": ALIST_MOUNT, "refresh": True})
+                     {"path": path, "refresh": True})
     if data.get("code") != 200:
-        raise RuntimeError(f"AList 列目录失败：{data.get('message')}")
-    items = (data.get("data") or {}).get("content") or []
-    trees = [
-        it for it in items
-        if not it.get("is_dir")
-        and str(it.get("name", "")).endswith("目录树.txt")
-    ]
-    if not trees:
+        raise RuntimeError(f"AList 列目录失败（{path}）：{data.get('message')}")
+    return (data.get("data") or {}).get("content") or []
+
+
+def find_latest_tree() -> str | None:
+    """在挂载根目录及其二级文件夹里找最新的一份 *_目录树.txt，返回相对路径。"""
+    candidates: list[tuple[str, dict]] = []
+
+    def collect(prefix: str, items: list[dict]) -> None:
+        for it in items:
+            name = str(it.get("name", ""))
+            if not it.get("is_dir") and name.endswith("目录树.txt"):
+                candidates.append((f"{prefix}/{name}" if prefix else name, it))
+
+    root_items = list_dir(ALIST_MOUNT)
+    collect("", root_items)
+    for it in root_items:
+        if it.get("is_dir"):
+            sub = str(it.get("name", ""))
+            try:
+                collect(sub, list_dir(f"{ALIST_MOUNT}/{sub}"))
+            except Exception as exc:
+                log(f"列二级文件夹 {sub} 失败，跳过：{exc}")
+    if not candidates:
         return None
 
-    def sort_key(it: dict) -> tuple:
-        name = str(it.get("name", ""))
-        digits = re.findall(r"\d{8,}", name)
+    def sort_key(pair: tuple[str, dict]) -> tuple:
+        _rel, it = pair
+        digits = re.findall(r"\d{8,}", str(it.get("name", "")))
         return (digits[-1] if digits else "", str(it.get("modified", "")))
 
-    trees.sort(key=sort_key)
-    return str(trees[-1]["name"])
+    candidates.sort(key=sort_key)
+    return candidates[-1][0]
 
 
 def parse_tree(text: str) -> list[str]:
@@ -121,10 +136,10 @@ def sync_once() -> None:
     global _last_tree_key
     tree_name = find_latest_tree()
     if not tree_name:
-        log(f"{ALIST_MOUNT} 根目录下没找到 *_目录树.txt，先在 115 里生成一份")
+        log(f"{ALIST_MOUNT} 根目录及二级文件夹里没找到 *_目录树.txt，先在 115 里生成一份")
         return
     url = (f"{ALIST_URL}/d{ALIST_MOUNT}/"
-           + urllib.parse.quote(tree_name))
+           + urllib.parse.quote(tree_name))  # tree_name 可含二级文件夹路径
     raw = http_get(url)
     key = f"{tree_name}:{len(raw)}"
     if key == _last_tree_key:
