@@ -3,4 +3,5 @@ ENV PYTHONUNBUFFERED=1 TZ=Asia/Shanghai
 WORKDIR /app
 COPY main.py .
 VOLUME ["/data"]
+EXPOSE 3200
 CMD ["python3", "main.py"]

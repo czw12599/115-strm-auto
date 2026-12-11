@@ -39,3 +39,7 @@ docker compose up -d
 | `MEDIA_EXTENSIONS` | 常见音视频 | 媒体后缀，逗号分隔 |
 
 Emby 媒体库指向 STRM 输出目录即可。
+
+## 面板
+
+浏览器打开 `http://<飞牛IP>:3200`，可查看状态并手动点击「立即生成 STRM」。

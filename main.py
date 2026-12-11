@@ -23,6 +23,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
@@ -42,6 +43,8 @@ MEDIA_EXTENSIONS = {
 }
 
 _last_tree_key = ""
+PANEL_PORT = int(os.getenv("PANEL_PORT", "3200"))
+_state = {"last_sync": "", "last_result": "尚未同步", "tree": "", "running": False}
 
 
 def log(msg: str) -> None:
@@ -172,13 +175,118 @@ def sync_once() -> None:
             if root != STRM_DIR and not os.listdir(root):
                 os.rmdir(root)
     _last_tree_key = key
-    log(f"已同步 {tree_name}：共 {len(generated)} 个 STRM，"
-        f"新建/更新 {count}，删除 {deleted}")
+    msg = (f"已同步 {tree_name}：共 {len(generated)} 个 STRM，"
+           f"新建/更新 {count}，删除 {deleted}")
+    _state.update(last_sync=time.strftime("%Y-%m-%d %H:%M:%S"),
+                  last_result=msg, tree=tree_name)
+    log(msg)
+
+
+PANEL_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>115 STRM 自动生成</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;
+display:flex;justify-content:center;padding:40px 16px}
+.card{background:#1e293b;border-radius:16px;padding:28px;max-width:520px;width:100%}
+h1{font-size:20px;margin:0 0 6px}.sub{color:#94a3b8;font-size:13px;margin-bottom:20px}
+button{background:#2563eb;color:#fff;border:0;border-radius:10px;
+padding:12px 22px;font-size:16px;cursor:pointer;width:100%}
+button:disabled{background:#475569;cursor:wait}
+.row{display:flex;justify-content:space-between;padding:9px 0;
+border-bottom:1px solid #334155;font-size:14px}
+.row b{color:#93c5fd;font-weight:500;text-align:right;word-break:break-all}
+#msg{margin-top:16px;font-size:14px;color:#a5b4fc;min-height:20px}
+</style></head><body><div class="card">
+<h1>115 STRM 自动生成</h1>
+<div class="sub">自动找 115 最新目录树，按文件名生成 STRM</div>
+<div class="row"><span>AList</span><b id="alist">-</b></div>
+<div class="row"><span>115 挂载路径</span><b id="mount">-</b></div>
+<div class="row"><span>当前目录树</span><b id="tree">-</b></div>
+<div class="row"><span>上次同步</span><b id="last">-</b></div>
+<div class="row"><span>结果</span><b id="result">-</b></div>
+<p><button id="btn" onclick="sync()">立即生成 STRM</button></p>
+<div id="msg"></div>
+<script>
+async function refresh(){
+  const j=await (await fetch('/api/status')).json();
+  alist.textContent=j.alist; mount.textContent=j.mount;
+  tree.textContent=j.tree||'未同步'; last.textContent=j.last_sync||'-';
+  result.textContent=j.last_result;
+  btn.disabled=j.running; btn.textContent=j.running?'生成中…':'立即生成 STRM';
+}
+async function sync(){
+  btn.disabled=true; btn.textContent='生成中…'; msg.textContent='';
+  try{
+    const j=await (await fetch('/api/sync',{method:'POST'})).json();
+    msg.textContent=j.message;
+  }catch(e){ msg.textContent='请求失败：'+e; }
+  refresh();
+}
+refresh(); setInterval(refresh,5000);
+</script></div></body></html>"""
+
+
+class PanelHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body.encode() if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/api/status":
+            self._send(200, json.dumps({
+                "alist": ALIST_URL, "mount": ALIST_MOUNT, **_state},
+                ensure_ascii=False))
+        elif self.path in ("/", "/index.html"):
+            self._send(200, PANEL_HTML, "text/html")
+        else:
+            self._send(404, json.dumps({"message": "not found"}))
+
+    def do_POST(self):
+        if self.path != "/api/sync":
+            self._send(404, json.dumps({"message": "not found"}))
+            return
+        if _state["running"]:
+            self._send(200, json.dumps(
+                {"ok": False, "message": "正在同步中，请稍等"},
+                ensure_ascii=False))
+            return
+        _state["running"] = True
+        try:
+            global _last_tree_key
+            _last_tree_key = ""  # 手动点击强制重新同步
+            sync_once()
+            self._send(200, json.dumps(
+                {"ok": True, "message": _state["last_result"]},
+                ensure_ascii=False))
+        except Exception as exc:
+            _state["last_result"] = f"同步失败：{exc}"
+            self._send(200, json.dumps(
+                {"ok": False, "message": _state["last_result"]},
+                ensure_ascii=False))
+        finally:
+            _state["running"] = False
+
+
+def start_panel() -> None:
+    server = ThreadingHTTPServer(("0.0.0.0", PANEL_PORT), PanelHandler)
+    log(f"面板已启动：http://0.0.0.0:{PANEL_PORT}")
+    server.serve_forever()
 
 
 def main() -> None:
     log(f"115-strm-auto 启动：AList {ALIST_URL}，挂载 {ALIST_MOUNT}，"
         f"输出 {STRM_DIR}，间隔 {INTERVAL_MIN} 分钟")
+    import threading
+    threading.Thread(target=start_panel, daemon=True).start()
     while True:
         try:
             sync_once()

@@ -3,6 +3,8 @@ services:
     image: ghcr.nju.edu.cn/czw12599/115-strm-auto:latest
     container_name: 115-strm-auto
     restart: unless-stopped
+    ports:
+      - "3200:3200"
     environment:
       ALIST_URL: "http://192.168.110.200:5244"
       ALIST_MOUNT: "/115"
