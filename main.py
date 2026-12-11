@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+VERSION = "1.1.0"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -215,7 +216,7 @@ border-bottom:1px solid #334155;font-size:14px}
 #msg{margin-top:16px;font-size:14px;color:#a5b4fc;min-height:20px}
 </style></head><body><div class="card">
 <h1>115 STRM 自动生成</h1>
-<div class="sub">自动找 115 最新目录树，按文件名生成 STRM</div>
+<div class="sub">自动找 115 最新目录树，按文件名生成 STRM · <span id="ver"></span></div>
 <div class="row"><span>AList</span><b id="alist">-</b></div>
 <div class="row"><span>115 挂载路径</span><b id="mount">-</b></div>
 <div class="row"><span>当前目录树</span><b id="tree">-</b></div>
@@ -226,7 +227,7 @@ border-bottom:1px solid #334155;font-size:14px}
 <script>
 async function refresh(){
   const j=await (await fetch('/api/status')).json();
-  alist.textContent=j.alist; mount.textContent=j.mount;
+  ver.textContent='v'+j.version; alist.textContent=j.alist; mount.textContent=j.mount;
   tree.textContent=j.tree||'未同步'; last.textContent=j.last_sync||'-';
   result.textContent=j.last_result;
   btn.disabled=j.running; btn.textContent=j.running?'生成中…':'立即生成 STRM';
@@ -258,7 +259,7 @@ class PanelHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/status":
             self._send(200, json.dumps({
-                "alist": ALIST_URL, "mount": ALIST_MOUNT, **_state},
+                "version": VERSION, "alist": ALIST_URL, "mount": ALIST_MOUNT, **_state},
                 ensure_ascii=False))
         elif self.path in ("/", "/index.html"):
             self._send(200, PANEL_HTML, "text/html")
@@ -298,7 +299,7 @@ def start_panel() -> None:
 
 
 def main() -> None:
-    log(f"115-strm-auto 启动：AList {ALIST_URL}，挂载 {ALIST_MOUNT}，"
+    log(f"115-strm-auto v{VERSION} 启动：AList {ALIST_URL}，挂载 {ALIST_MOUNT}，"
         f"输出 {STRM_DIR}，间隔 {INTERVAL_MIN} 分钟")
     import threading
     threading.Thread(target=start_panel, daemon=True).start()
