@@ -11,7 +11,7 @@
   ALIST_MOUNT      115 在 AList 中的挂载路径，默认 /115
   ALIST_TOKEN      可选，AList 没开 guest 时填令牌
   STRM_DIR         STRM 输出目录，默认 /data
-  INTERVAL_MIN     检查间隔分钟，默认 60；设 0 只跑一次
+  INTERVAL_MIN     定时同步间隔分钟，默认 0 不定时，面板手动生成
   EXCLUDE_LEVELS   生成路径时去掉目录树前几层，默认 1（去掉根目录层）
   DELETE_ABSENT    是否删除目录树里已不存在的 .strm，默认 1
   MEDIA_EXTENSIONS 媒体后缀，逗号分隔
@@ -25,12 +25,12 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
 STRM_DIR = os.getenv("STRM_DIR", "/data")
-INTERVAL_MIN = int(os.getenv("INTERVAL_MIN", "60"))
+INTERVAL_MIN = int(os.getenv("INTERVAL_MIN", "0"))  # 0=不定时，面板手动生成
 EXCLUDE_LEVELS = int(os.getenv("EXCLUDE_LEVELS", "1"))
 DELETE_ABSENT = os.getenv("DELETE_ABSENT", "1") not in ("0", "false", "no")
 MEDIA_EXTENSIONS = {
@@ -338,6 +338,10 @@ def start_panel() -> None:
 def main() -> None:
     log(f"115-strm-auto v{VERSION} 启动：AList {ALIST_URL}，挂载 {ALIST_MOUNT}，"
         f"输出 {STRM_DIR}，间隔 {INTERVAL_MIN} 分钟")
+    if INTERVAL_MIN <= 0:
+        log("定时同步已关闭，面板手动生成")
+        start_panel()  # 只跑面板，不自动同步
+        return
     import threading
     threading.Thread(target=start_panel, daemon=True).start()
     while True:
@@ -345,8 +349,6 @@ def main() -> None:
             sync_once()
         except Exception as exc:  # 单次失败不退出，下个周期重试
             log(f"同步失败：{exc}")
-        if INTERVAL_MIN <= 0:
-            break
         time.sleep(INTERVAL_MIN * 60)
 
 

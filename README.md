@@ -9,7 +9,7 @@
 1. 通过 AList 接口列出 115 挂载根目录，自动挑最新的一份 `*_目录树.txt`
 2. 下载并解析目录树，按媒体文件路径在本地生成同名 `.strm`
 3. STRM 内容为 AList 直链：`{ALIST_URL}/d{挂载路径}/{文件路径}`
-4. 定时检查，目录树更新后自动同步增删 STRM
+4. 面板手动选择目录树生成，增量写入、自动删除已不存在的 STRM
 
 ## 部署
 
@@ -38,7 +38,6 @@ services:
     environment:
       ALIST_URL: "http://192.168.110.200:5244"
       ALIST_MOUNT: "/115网盘"
-      INTERVAL_MIN: "60"
       EXCLUDE_LEVELS: "1"
       DELETE_ABSENT: "1"
       TZ: "Asia/Shanghai"
@@ -57,7 +56,7 @@ services:
 | `ALIST_MOUNT` | `/115` | 115 在 AList 中的挂载路径 |
 | `ALIST_TOKEN` | 空 | AList 没开 guest 时填令牌 |
 | `STRM_DIR` | `/data` | STRM 输出目录 |
-| `INTERVAL_MIN` | `60` | 检查间隔分钟，0 为只跑一次 |
+| `INTERVAL_MIN` | `0` | 定时同步间隔分钟，0 为不定时，面板手动生成 |
 | `EXCLUDE_LEVELS` | `1` | 生成路径去掉目录树前几层 |
 | `DELETE_ABSENT` | `1` | 删除目录树里已不存在的 STRM |
 | `MEDIA_EXTENSIONS` | 常见音视频 | 媒体后缀，逗号分隔 |
