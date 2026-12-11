@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 ALIST_URL = os.getenv("ALIST_URL", "http://192.168.110.200:5244").rstrip("/")
 ALIST_MOUNT = "/" + os.getenv("ALIST_MOUNT", "/115").strip("/")
 ALIST_TOKEN = os.getenv("ALIST_TOKEN", "").strip()
@@ -153,7 +153,9 @@ def sync_once(tree_name: str | None = None) -> None:
         log(f"目录树没变化（{tree_name}），跳过")
         return
     text = None
-    for enc in ("utf-8-sig", "gb18030", "utf-8"):
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:200]:
+        text = raw.decode("utf-16", "replace")
+    for enc in (() if text else ("utf-8-sig", "gb18030", "utf-8")):
         try:
             text = raw.decode(enc)
             break
@@ -197,7 +199,8 @@ def sync_once(tree_name: str | None = None) -> None:
             if root != STRM_DIR and not os.listdir(root):
                 os.rmdir(root)
     _last_tree_key = key
-    msg = (f"已同步 {tree_name}：共 {len(generated)} 个 STRM，"
+    msg = (f"已同步 {tree_name}：解析 {len(paths)} 条，"
+           f"共 {len(generated)} 个 STRM，"
            f"新建/更新 {count}，删除 {deleted}")
     _state.update(last_sync=time.strftime("%Y-%m-%d %H:%M:%S"),
                   last_result=msg, tree=tree_name)
